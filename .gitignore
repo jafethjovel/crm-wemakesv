@@ -1,0 +1,26 @@
+# Credenciales de entorno — nunca subir al repositorio
+includes/db.php
+
+# Dependencias y cachés
+vendor/
+node_modules/
+.cache/
+
+# Archivos de sistema
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDEs
+.idea/
+.vscode/
+*.suo
+*.user
+
+# Logs y temporales
+*.log
+/tmp/
+/temp/
+
+# Uploads de usuarios (datos reales, no código)
+uploads/
