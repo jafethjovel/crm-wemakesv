@@ -3,7 +3,7 @@ require_once __DIR__ . '/../../includes/config.php';
 require_once __DIR__ . '/../../includes/header.php';
 sessionStart(); requireLogin();
 
-$result = paginate("SELECT c.*, CONCAT(COALESCE(cl.empresa,cl.nombre,''),' ',COALESCE(cl.apellido,'')) as cliente_nombre, CONCAT(u.nombre,' ',u.apellido) as vendedor FROM cotizaciones c LEFT JOIN clientes cl ON cl.id=c.cliente_id LEFT JOIN users u ON u.id=c.user_id ORDER BY c.fecha_cotizacion DESC", []);
+$result = paginate("SELECT c.*, CONCAT(COALESCE(cl.nombre,''), IF(cl.apellido != '' AND cl.apellido IS NOT NULL, CONCAT(' ', cl.apellido), '')) as cliente_nombre, cl.empresa as cliente_empresa, CONCAT(u.nombre,' ',u.apellido) as vendedor FROM cotizaciones c LEFT JOIN clientes cl ON cl.id=c.cliente_id LEFT JOIN users u ON u.id=c.user_id ORDER BY c.fecha_cotizacion DESC", []);
 renderHeader('Cotizaciones');
 ?>
 <div id="page-actions">
@@ -12,14 +12,15 @@ renderHeader('Cotizaciones');
 <div class="card">
     <div class="table-wrap">
         <table>
-            <thead><tr><th>Número</th><th>Fecha</th><th>Cliente</th><th>Total</th><th>Válida hasta</th><th>Estado</th><th></th></tr></thead>
+            <thead><tr><th>Número</th><th>Fecha</th><th>Cliente</th><th>Empresa</th><th>Total</th><th>Válida hasta</th><th>Estado</th><th></th></tr></thead>
             <tbody>
             <?php $colors=['borrador'=>'badge-gray','enviada'=>'badge-info','aceptada'=>'badge-success','rechazada'=>'badge-danger','convertida'=>'badge-brand','vencida'=>'badge-warning'];
             if($result['items']): foreach($result['items'] as $c): ?>
             <tr>
                 <td class="font-mono fw-bold"><?= h($c->numero) ?></td>
                 <td><?= dateFormat($c->fecha_cotizacion) ?></td>
-                <td><?= h(trim($c->cliente_nombre) ?: 'Sin cliente') ?></td>
+                <td><?= h(trim($c->cliente_nombre) ?: '—') ?></td>
+                <td><?= h($c->cliente_empresa ?: '—') ?></td>
                 <td class="fw-bold text-brand"><?= money($c->total) ?></td>
                 <td><?= $c->fecha_validez ? dateFormat($c->fecha_validez) : '—' ?></td>
                 <td><span class="badge <?= $colors[$c->estado]??'badge-gray' ?>"><?= h($c->estado) ?></span></td>
@@ -29,7 +30,7 @@ renderHeader('Cotizaciones');
                 </td>
             </tr>
             <?php endforeach; else: ?>
-            <tr><td colspan="7" class="text-center text-muted" style="padding:32px">No hay cotizaciones.</td></tr>
+            <tr><td colspan="8" class="text-center text-muted" style="padding:32px">No hay cotizaciones.</td></tr>
             <?php endif; ?>
             </tbody>
         </table>

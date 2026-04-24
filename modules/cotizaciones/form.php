@@ -9,6 +9,30 @@ $clienteId = (int)($_GET['cliente_id'] ?? 0);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verifyCsrf();
+
+    // Si es cliente nuevo, insertarlo primero
+    $tipoCliente = $_POST['tipo_cliente'] ?? 'existente';
+    $clienteIdFinal = $_POST['cliente_id'] ?: null;
+
+    if ($tipoCliente === 'nuevo' && trim($_POST['nc_nombre'] ?? '') !== '') {
+        $clienteIdFinal = dbInsert('clientes', [
+            'tipo_persona' => $_POST['nc_tipo_persona'] ?? 'natural',
+            'nombre'       => trim($_POST['nc_nombre']),
+            'apellido'     => trim($_POST['nc_apellido'] ?? ''),
+            'empresa'      => trim($_POST['nc_empresa'] ?? ''),
+            'telefono'     => trim($_POST['nc_telefono'] ?? ''),
+            'email'        => trim($_POST['nc_email'] ?? ''),
+            'nit'          => '',
+            'dui'          => '',
+            'direccion'    => '',
+            'municipio'    => '',
+            'departamento' => '',
+            'notas'        => 'Creado desde cotización.',
+            'activo'       => 1,
+            'user_id'      => $_SESSION['user_id'],
+        ]);
+    }
+
     $ym    = date('Ym');
     $count = dbFetch("SELECT COUNT(*) as c FROM cotizaciones WHERE numero LIKE ?", ["COT-$ym%"])->c;
     $numero= "COT-$ym-" . str_pad($count + 1, 5, '0', STR_PAD_LEFT);
@@ -31,7 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $fecha = $_POST['fecha_cotizacion'];
     $cotId = dbInsert('cotizaciones', [
         'numero'           => $numero,
-        'cliente_id'       => $_POST['cliente_id'] ?: null,
+        'cliente_id'       => $clienteIdFinal,
         'user_id'          => $_SESSION['user_id'],
         'fecha_cotizacion' => $fecha,
         'fecha_validez'    => date('Y-m-d', strtotime($fecha . " +$validezDias days")),
@@ -55,7 +79,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             [$cotId, $_POST['producto_id'][$i] ?: null, $desc, $qty, $price, $apIva?1:0, $ivaAmt, $base]);
     }
 
-    redirect(APP_URL . '/modules/cotizaciones/ver.php?id=' . $cotId, 'success', "Cotización $numero creada.");
+    $msg = $tipoCliente === 'nuevo' && $clienteIdFinal
+        ? "Cotización $numero creada. Cliente nuevo agregado al sistema."
+        : "Cotización $numero creada.";
+
+    redirect(APP_URL . '/modules/cotizaciones/ver.php?id=' . $cotId, 'success', $msg);
 }
 
 renderHeader('Nueva Cotización');
@@ -67,15 +95,74 @@ renderHeader('Nueva Cotización');
 <div class="card mb-4">
     <div class="card-header"><span class="card-title">Datos</span></div>
     <div class="card-body">
-        <div class="form-group"><label class="form-label">Fecha *</label><input type="date" name="fecha_cotizacion" class="form-control" value="<?= date('Y-m-d') ?>" required></div>
-        <div class="form-group"><label class="form-label">Cliente</label>
-            <select name="cliente_id" class="form-control">
-                <option value="">-- Sin cliente --</option>
-                <?php foreach ($clientes as $c): ?>
-                <option value="<?= $c->id ?>" <?= $clienteId==$c->id?'selected':'' ?>><?= h($c->nombre . ' ' . $c->apellido . ($c->empresa?" - $c->empresa":'')) ?></option>
-                <?php endforeach; ?>
-            </select>
+        <div class="form-group">
+            <label class="form-label">Fecha *</label>
+            <input type="date" name="fecha_cotizacion" class="form-control" value="<?= date('Y-m-d') ?>" required>
         </div>
+
+        <!-- Toggle tipo de cliente -->
+        <div class="form-group">
+            <label class="form-label">Cliente</label>
+            <div style="display:flex;gap:0;border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-bottom:12px">
+                <label id="tab-existente" style="flex:1;text-align:center;padding:8px 12px;cursor:pointer;background:var(--brand);color:#fff;font-size:13px;font-weight:600;transition:all .2s">
+                    <input type="radio" name="tipo_cliente" value="existente" style="display:none" checked onchange="toggleCliente('existente')">
+                    Existente
+                </label>
+                <label id="tab-nuevo" style="flex:1;text-align:center;padding:8px 12px;cursor:pointer;background:var(--surface);color:var(--text-muted);font-size:13px;font-weight:600;transition:all .2s">
+                    <input type="radio" name="tipo_cliente" value="nuevo" style="display:none" onchange="toggleCliente('nuevo')">
+                    + Nuevo cliente
+                </label>
+            </div>
+
+            <!-- Cliente existente -->
+            <div id="panel-existente">
+                <select name="cliente_id" class="form-control">
+                    <option value="">-- Sin cliente --</option>
+                    <?php foreach ($clientes as $c): ?>
+                    <option value="<?= $c->id ?>" <?= $clienteId==$c->id?'selected':'' ?>>
+                        <?= h($c->nombre . ' ' . $c->apellido . ($c->empresa ? " — $c->empresa" : '')) ?>
+                    </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+
+            <!-- Nuevo cliente -->
+            <div id="panel-nuevo" style="display:none">
+                <div style="background:var(--surface-alt,#f8f9fa);border:1px solid var(--border);border-radius:8px;padding:14px;display:flex;flex-direction:column;gap:10px">
+                    <div class="grid-2" style="gap:10px">
+                        <div class="form-group" style="margin:0">
+                            <label class="form-label" style="font-size:12px">Tipo</label>
+                            <select name="nc_tipo_persona" class="form-control form-control-sm">
+                                <option value="natural">Persona Natural</option>
+                                <option value="juridica">Persona Jurídica</option>
+                            </select>
+                        </div>
+                        <div class="form-group" style="margin:0">
+                            <label class="form-label" style="font-size:12px">Nombre *</label>
+                            <input type="text" name="nc_nombre" id="nc_nombre" class="form-control form-control-sm" placeholder="Nombre">
+                        </div>
+                        <div class="form-group" style="margin:0">
+                            <label class="form-label" style="font-size:12px">Apellido</label>
+                            <input type="text" name="nc_apellido" class="form-control form-control-sm" placeholder="Apellido">
+                        </div>
+                        <div class="form-group" style="margin:0">
+                            <label class="form-label" style="font-size:12px">Empresa</label>
+                            <input type="text" name="nc_empresa" class="form-control form-control-sm" placeholder="Empresa (opcional)">
+                        </div>
+                        <div class="form-group" style="margin:0">
+                            <label class="form-label" style="font-size:12px">Teléfono</label>
+                            <input type="text" name="nc_telefono" class="form-control form-control-sm" placeholder="Teléfono">
+                        </div>
+                        <div class="form-group" style="margin:0">
+                            <label class="form-label" style="font-size:12px">Email</label>
+                            <input type="email" name="nc_email" class="form-control form-control-sm" placeholder="correo@ejemplo.com">
+                        </div>
+                    </div>
+                    <p style="margin:0;font-size:11px;color:var(--text-muted)">El cliente se guardará automáticamente al crear la cotización.</p>
+                </div>
+            </div>
+        </div>
+
         <div class="form-group"><label class="form-label">Notas</label><textarea name="notas" class="form-control" rows="2"></textarea></div>
         <div class="form-group"><label class="form-label">Términos y condiciones</label><textarea name="terminos" class="form-control" rows="2">Validez: 15 días. Precios en USD.</textarea></div>
     </div>
@@ -125,4 +212,30 @@ renderHeader('Nueva Cotización');
 </div>
 </div>
 </form>
+
+<script>
+function toggleCliente(tipo) {
+    const esNuevo = tipo === 'nuevo';
+    document.getElementById('panel-existente').style.display = esNuevo ? 'none' : '';
+    document.getElementById('panel-nuevo').style.display     = esNuevo ? '' : 'none';
+    document.getElementById('nc_nombre').required = esNuevo;
+
+    const tabExistente = document.getElementById('tab-existente');
+    const tabNuevo     = document.getElementById('tab-nuevo');
+    const brand = getComputedStyle(document.documentElement).getPropertyValue('--brand').trim() || '#f97316';
+
+    if (esNuevo) {
+        tabNuevo.style.background     = brand;
+        tabNuevo.style.color          = '#fff';
+        tabExistente.style.background = 'var(--surface)';
+        tabExistente.style.color      = 'var(--text-muted)';
+    } else {
+        tabExistente.style.background = brand;
+        tabExistente.style.color      = '#fff';
+        tabNuevo.style.background     = 'var(--surface)';
+        tabNuevo.style.color          = 'var(--text-muted)';
+    }
+}
+</script>
+
 <?php renderFooter(); ?>
